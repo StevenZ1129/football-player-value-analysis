@@ -1,0 +1,43 @@
+learner,feature_set,params,validation_mae,best_iteration
+ridge,long,"{""alpha"": 1.0}",0.19311763538126753,
+ridge,long,"{""alpha"": 10.0}",0.19309663844504657,
+ridge,long,"{""alpha"": 100.0}",0.19297430944011407,
+ridge,long,"{""alpha"": 1000.0}",0.19259901392590695,
+ridge,long,"{""alpha"": 10000.0}",0.1915158428094339,
+ridge,long,"{""alpha"": 100000.0}",0.19109468954314454,
+ridge,long,"{""alpha"": 300000.0}",0.192213894723058,
+ridge,long,"{""alpha"": 1000000.0}",0.195794248371248,
+ridge,long,"{""alpha"": 3000000.0}",0.20015245528934292,
+ridge,combined,"{""alpha"": 1.0}",0.19235054099613833,
+ridge,combined,"{""alpha"": 10.0}",0.19232836673061046,
+ridge,combined,"{""alpha"": 100.0}",0.1921908381002786,
+ridge,combined,"{""alpha"": 1000.0}",0.19174795621903817,
+ridge,combined,"{""alpha"": 10000.0}",0.1906280846936786,
+ridge,combined,"{""alpha"": 100000.0}",0.19042634221841664,
+ridge,combined,"{""alpha"": 300000.0}",0.19128053690558267,
+ridge,combined,"{""alpha"": 1000000.0}",0.19487984051067742,
+ridge,combined,"{""alpha"": 3000000.0}",0.19966951786606266,
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 31, ""min_child_samples"": 50}",0.18552646098806685,76.0
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 31, ""min_child_samples"": 200}",0.18542434434954286,76.0
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 63, ""min_child_samples"": 50}",0.18536761938048424,77.0
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 63, ""min_child_samples"": 200}",0.18523602851787174,76.0
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 127, ""min_child_samples"": 50}",0.18539335494522444,68.0
+lgbm,long,"{""objective"": ""regression"", ""num_leaves"": 127, ""min_child_samples"": 200}",0.18526113545032236,77.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 31, ""min_child_samples"": 50}",0.18313505110854972,192.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 31, ""min_child_samples"": 200}",0.1831214079618941,152.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 63, ""min_child_samples"": 50}",0.18377832275666112,131.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 63, ""min_child_samples"": 200}",0.1838042225424581,112.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 127, ""min_child_samples"": 50}",0.18381567697757933,94.0
+lgbm,long,"{""objective"": ""regression_l1"", ""num_leaves"": 127, ""min_child_samples"": 200}",0.18390114941894212,112.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 31, ""min_child_samples"": 50}",0.18455263957060092,117.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 31, ""min_child_samples"": 200}",0.18429470495418276,136.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 63, ""min_child_samples"": 50}",0.18405826990098417,69.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 63, ""min_child_samples"": 200}",0.18396998965932054,69.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 127, ""min_child_samples"": 50}",0.1838290686696485,68.0
+lgbm,combined,"{""objective"": ""regression"", ""num_leaves"": 127, ""min_child_samples"": 200}",0.18370963768628615,69.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 31, ""min_child_samples"": 50}",0.18180405576100142,208.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 31, ""min_child_samples"": 200}",0.1818060941298902,152.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 63, ""min_child_samples"": 50}",0.1820088105736864,221.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 63, ""min_child_samples"": 200}",0.18204221724415812,134.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 127, ""min_child_samples"": 50}",0.1821122799252236,141.0
+lgbm,combined,"{""objective"": ""regression_l1"", ""num_leaves"": 127, ""min_child_samples"": 200}",0.18220253620172214,138.0

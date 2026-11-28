@@ -3,51 +3,77 @@
 ## Prediction task
 
 The target is `delta_log_v = log(V_t+1) - log(V_t)`, where `V_t+1` is the
-next recorded valuation for the same player.  Every performance feature is
+next recorded valuation for the same player. Every performance feature is
 calculated from appearances strictly before the current valuation date `t`.
+Data: dcaribou Transfermarkt dataset only.
 
 ## Models
 
 - `M0_no_change`: predicts zero for every observation.
-- `M_long`: static player attributes, cumulative prior performance, and context.
-- `M_combined`: all `M_long` inputs plus performance in the five prior appearances.
+- `*_long`: static profile, cumulative career performance, valuation context.
+- `*_combined`: all long-term inputs plus the recent-five-match block (last-five
+  totals and per-90 rates, span of the five matches, days since the last
+  appearance, and recent-minus-career deviations).
 
-Both learned models use Ridge regression with alpha 10.  They use
-the same rows, chronological split, imputation, scaling, and categorical
-encoding.  The recent-performance block is the only design difference.
+Two learners, Ridge and LightGBM. Within each learner the long and combined
+models share rows, split, preprocessing, and hyperparameter grid; the recent
+block is the only design difference.
 
 ## Chronological split
 
-- Test period begins: 2023-06-26
-- Training rows: 201,339
-- Test rows: 53,600
-- Boundary rows excluded: 9,763
-- Test players: 11,205
+| Block | Rule | Rows | Players |
+| --- | --- | ---: | ---: |
+| tune-train | next date < 2021-06-28 | 149,524 | 15,151 |
+| validation | date >= 2021-06-28, next date < 2023-06-26 | 40,522 | 12,782 |
+| final-train | next date < 2023-06-26 | 201,339 | 17,623 |
+| test | date >= 2023-06-26 | 53,600 | 11,205 |
 
-A row is in training only when its next valuation was recorded before the test
-cutoff.  A row is in testing only when its current valuation date is on or
-after the cutoff.  This prevents training outcomes from crossing into the test
-feature period.
+9,763 rows whose interval crosses the test boundary are excluded from the final
+fit; 11,293 rows crossing the validation boundary are excluded from tuning.
 
-## Main chronological-test results
+The median gap between the last prior appearance and the valuation date is 45
+days, but 34% of modeling rows have a gap above 180 days, so "last five
+matches" can be stale. `days_since_last_appearance` is the strongest recent
+feature by mean |SHAP|.
+
+## Hyperparameter selection (validation MAE)
+
+| Model | Grid | Chosen |
+| --- | --- | --- |
+| Ridge (both) | alpha 1 to 3,000,000 | alpha = 100,000 |
+| LightGBM long | objective {L2, L1} x num_leaves {31, 63, 127} x min_child_samples {50, 200}, lr 0.03, early stopping | L1, 31 leaves, 200, 152 rounds |
+| LightGBM combined | same | L1, 31 leaves, 50, 208 rounds |
+
+## Test results
 
 | Model | MAE | RMSE | R-squared | Direction accuracy |
 | --- | ---: | ---: | ---: | ---: |
-| M0 no change | 0.1944 | 0.2925 | -0.0019 | 28.84% |
-| Long-term | 0.1775 | 0.2579 | 0.2211 | 53.46% |
-| Combined | 0.1762 | 0.2563 | 0.2306 | 54.23% |
+| M0 no change | 0.1944 | 0.2925 | -0.002 | 28.8% |
+| Ridge long | 0.1775 | 0.2610 | 0.202 | 53.4% |
+| Ridge combined | 0.1764 | 0.2595 | 0.211 | 54.3% |
+| LightGBM long | 0.1733 | 0.2654 | 0.175 | 54.9% |
+| LightGBM combined | 0.1717 | 0.2625 | 0.193 | 55.6% |
 
-The long-term model changes MAE by 8.67% relative to M0.  Adding the
-five-match block changes MAE by 0.72% relative to the long-term
-model.  Direction accuracy uses a plus/minus 0.01 delta-log
-band for no material change.
+LightGBM uses an L1 objective chosen on validation MAE, so it trades some RMSE
+for lower MAE.
+
+Gain from the recent block, `T = |r_long| - |r_combined|`, with player-level
+bootstrap 95% intervals (1,000 resamples):
+
+| Learner | Mean T | Relative MAE gain |
+| --- | --- | --- |
+| Ridge | 0.00116 [0.00094, 0.00138] | 0.65% [0.53%, 0.78%] |
+| LightGBM | 0.00157 [0.00133, 0.00183] | 0.91% [0.76%, 1.06%] |
+
+The gain is small but its interval excludes zero for both learners. By
+subgroup (LightGBM), it is largest for under-20 players (2.3%) and 20-24
+(1.4%), smaller for 25-29 (0.5%), and indistinguishable from zero for 30+.
+Full tables: `subgroup_superiority.csv`.
 
 ## Interpretation limits
 
-The target is conditional on another valuation record occurring.  The model
-does not predict when Transfermarkt will issue that record.  Player profile
+The target is conditional on another valuation record occurring. The model
+does not predict when Transfermarkt will issue that record. Player profile
 fields are snapshot attributes; current/highest market value and current club
-from the player profile table are deliberately excluded because they can reveal
-future information in historical rows.  The same five-match-eligible sample is
-used for both learned models, so the comparison does not cover players without
-five earlier recorded appearances.
+are excluded because they can reveal future information. Both learned models
+use only players with five earlier recorded appearances.
