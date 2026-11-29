@@ -21,3 +21,4 @@ Thumbs.db
 
 # Slide decks (team template export and generated deck) stay local.
 presentation/deck/*.pptx
+output/models/ridge_recent_contributions.csv.gz

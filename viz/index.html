@@ -15,6 +15,15 @@
 
     <div class="controls" role="toolbar" aria-label="Chart controls">
       <div class="segmented" id="learner-toggle" role="radiogroup" aria-label="Learner"></div>
+      <label class="control">Metric
+        <select id="metric-select"></select>
+      </label>
+      <label class="control">League
+        <select id="league-select"></select>
+      </label>
+      <label class="control">Current value
+        <select id="tier-select"></select>
+      </label>
       <button type="button" class="ghost" id="table-toggle" aria-pressed="false">Show as table</button>
     </div>
 
@@ -36,9 +45,11 @@
     </section>
 
     <footer class="notes">
-      <p>Cell value = Σ(|r<sub>long</sub>| − |r<sub>combined</sub>|) / Σ|r<sub>long</sub>| on the chronological
-        test set. Brackets and hatching use a player-level bootstrap (1,000 resamples). Cells with fewer than 50 test rows
-        are not shown. Associations only: recent form is not shown to cause value changes.</p>
+      <p>MAE reduction = Σ(|r<sub>long</sub>| − |r<sub>combined</sub>|) / Σ|r<sub>long</sub>|; bias = mean of
+        observed − predicted Δ log value (positive: the model predicted too low). League group is the club's league at the
+        valuation date (top 5: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1); value tier is the current market
+        value. Brackets and hatching use a player-level bootstrap (1,000 resamples), recomputed for every filter. Cells
+        with fewer than 50 test rows are not shown. Associations only: recent form is not shown to cause value changes.</p>
     </footer>
   </main>
 

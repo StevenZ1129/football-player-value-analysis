@@ -106,6 +106,53 @@ def diverging_stops() -> list[dict[str, object]]:
     return stops
 
 
+# Bias view: orange = model under-predicts (observed above prediction),
+# violet = model over-predicts. Same lightness steps as the gain arms.
+BIAS_UNDER_HUE_DEG = 55.0
+BIAS_OVER_HUE_DEG = 305.0
+BIAS_LIMIT = 0.2  # log points
+
+
+def bias_stops() -> list[dict[str, object]]:
+    """Stops from -1 (over-prediction pole) through 0 (gray) to +1 (under)."""
+    under, over = [], []
+    for blue in BLUE_ARM:
+        L, C, _ = hex_to_oklch(blue)
+        under.append(oklch_to_hex(L, C, BIAS_UNDER_HUE_DEG))
+        over.append(oklch_to_hex(L, C, BIAS_OVER_HUE_DEG))
+    positions = [1 / 3, 2 / 3, 1.0]
+    stops = [{"t": -p, "color": c} for p, c in zip(positions[::-1], over[::-1])]
+    stops.append({"t": 0.0, "color": MIDPOINT})
+    stops.extend({"t": p, "color": c} for p, c in zip(positions, under))
+    return stops
+
+
+# Filter dimensions for the interactive heatmap.
+TOP5_LEAGUES = {"GB1", "ES1", "IT1", "L1", "FR1"}
+LEAGUE_GROUPS = [("top5", "Top-5 leagues"), ("other", "Other leagues")]
+VALUE_TIERS = [
+    ("under_0.5m", "< €0.5m", 0, 500_000),
+    ("0.5m_to_2m", "€0.5–2m", 500_000, 2_000_000),
+    ("2m_to_10m", "€2–10m", 2_000_000, 10_000_000),
+    ("10m_plus", "≥ €10m", 10_000_000, float("inf")),
+]
+BOOTSTRAP_SAMPLES = 1000
+BOOTSTRAP_SEED = 20261201
+MIN_CELL_ROWS = 50
+
+
+def add_filter_columns(predictions: pd.DataFrame) -> pd.DataFrame:
+    frame = predictions.copy()
+    frame["league_group"] = np.where(
+        frame["player_club_domestic_competition_id"].isin(TOP5_LEAGUES), "top5", "other")
+    tier = pd.Series("unknown", index=frame.index, dtype=object)
+    for key, _, lo, hi in VALUE_TIERS:
+        tier[(frame["market_value_in_eur"] >= lo) & (frame["market_value_in_eur"] < hi)] = key
+    frame["value_tier"] = tier
+    frame["position"] = frame["position"].fillna("Unknown")
+    return frame
+
+
 def relative_luminance(hex_color: str) -> float:
     rgb = _srgb_to_linear(np.array([int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]))
     return float(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
@@ -144,15 +191,99 @@ def cell_records(superiority: pd.DataFrame) -> list[dict[str, object]]:
     return records
 
 
+def _cluster_weights(player_ids: np.ndarray, rng: np.random.Generator):
+    codes, index = np.unique(player_ids, return_inverse=True)
+    n = len(codes)
+    weights = rng.multinomial(n, np.full(n, 1.0 / n), size=BOOTSTRAP_SAMPLES).astype("float64")
+    return index, n, weights
+
+
+def _per_player(index, n, values):
+    return np.bincount(index, weights=values, minlength=n)
+
+
+def filtered_cells(predictions: pd.DataFrame, learners: list[str],
+                   base_cells: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Cells for every league-group x value-tier filter, with the relative MAE
+    gain and the mean signed residual (bias) of both models, each with a
+    player-level bootstrap 95% CI. The unfiltered gains reuse the training
+    script's bootstrap so they match the static figures exactly."""
+    frame = add_filter_columns(predictions)
+    observed = frame["delta_log_v"].to_numpy(dtype="float64")
+    for learner in learners:
+        for fs in ("long", "combined"):
+            frame[f"res__{learner}_{fs}"] = observed - frame[f"pred__{learner}_{fs}"]
+    base = {(c["learner"], c["age"], c["position"]): c for c in base_cells}
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    records = []
+    leagues = ["all"] + [k for k, _ in LEAGUE_GROUPS]
+    tiers = ["all"] + [k for k, *_ in VALUE_TIERS]
+    for league in leagues:
+        for tier in tiers:
+            sub = frame
+            if league != "all":
+                sub = sub.loc[sub["league_group"] == league]
+            if tier != "all":
+                sub = sub.loc[sub["value_tier"] == tier]
+            for age in AGE_ORDER + ["all"]:
+                for pos in POSITION_ORDER + ["all"]:
+                    g = sub
+                    if age != "all":
+                        g = g.loc[g["age_group"] == age]
+                    if pos != "all":
+                        g = g.loc[g["position"] == pos]
+                    if len(g) < MIN_CELL_ROWS:
+                        continue
+                    index, n, weights = _cluster_weights(g["player_id"].to_numpy(), rng)
+                    rows_w = weights @ np.bincount(index, minlength=n).astype("float64")
+                    for learner in learners:
+                        a_long = g[f"abs_err__{learner}_long"].to_numpy()
+                        a_comb = g[f"abs_err__{learner}_combined"].to_numpy()
+                        s_long = weights @ _per_player(index, n, a_long)
+                        s_diff = weights @ _per_player(index, n, a_long - a_comb)
+                        rel = s_diff / s_long
+                        rec = {
+                            "learner": learner, "league": league, "tier": tier,
+                            "age": age, "position": pos,
+                            "rows": int(len(g)), "players": int(n),
+                            "maeLong": round(float(a_long.mean()), 5),
+                            "maeCombined": round(float(a_comb.mean()), 5),
+                            "gainPct": round(100 * float((a_long - a_comb).sum() / a_long.sum()), 3),
+                            "gainLowPct": round(100 * float(np.percentile(rel, 2.5)), 3),
+                            "gainHighPct": round(100 * float(np.percentile(rel, 97.5)), 3),
+                            "shareImproved": round(float(np.mean(a_long > a_comb)), 4),
+                        }
+                        for fs, key in (("long", "biasLong"), ("combined", "biasCombined")):
+                            res = g[f"res__{learner}_{fs}"].to_numpy()
+                            boot = (weights @ _per_player(index, n, res)) / rows_w
+                            rec[key] = round(float(res.mean()), 5)
+                            rec[key + "Low"] = round(float(np.percentile(boot, 2.5)), 5)
+                            rec[key + "High"] = round(float(np.percentile(boot, 97.5)), 5)
+                        if league == "all" and tier == "all":
+                            ref = base[(learner, age, pos)]
+                            for k in ("gainPct", "gainLowPct", "gainHighPct", "shareImproved"):
+                                rec[k] = ref[k]
+                        rec["ciExcludesZero"] = bool(rec["gainLowPct"] > 0 or rec["gainHighPct"] < 0)
+                        for key in ("biasLong", "biasCombined"):
+                            rec[key + "CiExcludesZero"] = bool(rec[key + "Low"] > 0 or rec[key + "High"] < 0)
+                        records.append(rec)
+    return records
+
+
 def player_records(predictions: pd.DataFrame, learners: list[str]) -> dict[str, object]:
     """Per player and age-by-position cell, the sums needed to rebuild any
     cell or marginal in the browser (players can cross age bands)."""
-    frame = predictions.loc[
-        predictions["age_group"].isin(AGE_ORDER)
-        & predictions["position"].isin(POSITION_ORDER)
+    frame = add_filter_columns(predictions)
+    frame = frame.loc[
+        frame["age_group"].isin(AGE_ORDER)
+        & frame["position"].isin(POSITION_ORDER)
+        & frame["value_tier"].isin([k for k, *_ in VALUE_TIERS])
     ].copy()
     frame["date"] = pd.to_datetime(frame["date"])
-    keys = ["age_group", "position", "player_id"]
+    observed = frame["delta_log_v"].to_numpy(dtype="float64")
+    keys = ["age_group", "position", "league_group", "value_tier", "player_id"]
+    league_index = {k: i for i, (k, _) in enumerate(LEAGUE_GROUPS)}
+    tier_index = {k: i for i, (k, *_) in enumerate(VALUE_TIERS)}
     latest = (
         frame.sort_values("date")
         .groupby("player_id")
@@ -160,22 +291,31 @@ def player_records(predictions: pd.DataFrame, learners: list[str]) -> dict[str, 
              subPosition=("sub_position", "last"),
              league=("player_club_domestic_competition_id", "last"))
     )
-    columns = ["age", "position", "playerId", "rows", "sumAbsLong", "sumAbsCombined"]
+    columns = ["age", "position", "league", "tier", "playerId", "rows", "sumAbsLong",
+               "sumAbsCombined", "sumResLong", "sumResCombined"]
     rows_by_learner = {}
     for learner in learners:
+        frame["res_long"] = observed - frame[f"pred__{learner}_long"].to_numpy()
+        frame["res_comb"] = observed - frame[f"pred__{learner}_combined"].to_numpy()
         grouped = frame.groupby(keys).agg(
             rows=("delta_log_v", "size"),
             sumAbsLong=(f"abs_err__{learner}_long", "sum"),
             sumAbsCombined=(f"abs_err__{learner}_combined", "sum"),
+            sumResLong=("res_long", "sum"),
+            sumResCombined=("res_comb", "sum"),
         ).reset_index()
         rows_by_learner[learner] = [
             [
                 AGE_ORDER.index(r.age_group),
                 POSITION_ORDER.index(r.position),
+                league_index[r.league_group],
+                tier_index[r.value_tier],
                 int(r.player_id),
                 int(r.rows),
                 round(float(r.sumAbsLong), 5),
                 round(float(r.sumAbsCombined), 5),
+                round(float(r.sumResLong), 5),
+                round(float(r.sumResCombined), 5),
             ]
             for r in grouped.itertuples(index=False)
         ]
@@ -212,7 +352,9 @@ def timeline_shards(
 
     a: appearances [day, minutes, goals, assists]
     v: valuations  [day, market value in EUR]
-    p: test rows   [day, next day, observed delta, then predictions per model]
+    p: test rows   [day, next day, observed delta, predictions per model, then
+                    the recent-form contribution to each combined model's
+                    prediction (LightGBM SHAP sum, Ridge coef x value sum)]
     """
     origin = test_start - pd.Timedelta(days=TIMELINE_LEAD_DAYS)
     player_ids = set(predictions["player_id"].astype("int64"))
@@ -255,6 +397,12 @@ def timeline_shards(
     rows["d"] = day(rows["date"])
     rows["nd"] = day(rows["next_date"])
     model_names = [f"{learner}_{fs}" for learner in learners for fs in ("long", "combined")]
+    contrib_columns = {
+        "lgbm_combined": "recent_block_shap__lgbm_combined",
+        "ridge_combined": "recent_block_contrib__ridge_combined",
+    }
+    contrib_models = [m for m in contrib_columns if m.split("_")[0] in learners]
+    contrib_fields = [contrib_columns[m] for m in contrib_models]
 
     shards: dict[int, dict[str, object]] = {k: {} for k in range(TIMELINE_SHARDS)}
     app_groups = {pid: g for pid, g in appearances.groupby("player_id")}
@@ -271,7 +419,8 @@ def timeline_shards(
             ],
             "p": [
                 [int(r[0]), int(r[1])] + [round(float(x), 4) for x in r[2:]]
-                for r in g[["d", "nd", "delta_log_v"] + [f"pred__{m}" for m in model_names]]
+                for r in g[["d", "nd", "delta_log_v"] + [f"pred__{m}" for m in model_names]
+                           + contrib_fields]
                 .itertuples(index=False, name=None)
             ],
         }
@@ -280,6 +429,7 @@ def timeline_shards(
         "origin": origin.date().isoformat(),
         "shards": TIMELINE_SHARDS,
         "predictionModels": model_names,
+        "contributionModels": contrib_models,
     }
     return shards, meta
 
@@ -427,8 +577,18 @@ def main() -> None:
     data_summary = pd.read_csv(args.models_dir / "model_data_summary.csv").set_index("metric")["value"]
     learners = [l for l in ("lgbm", "ridge") if l in set(superiority["learner"])]
 
+    ridge_contrib = args.models_dir / "ridge_recent_contributions.csv.gz"
+    if ridge_contrib.exists():
+        contrib = pd.read_csv(ridge_contrib)
+        predictions = predictions.merge(contrib, on=["player_id", "date"], how="left",
+                                        validate="one_to_one")
+    else:
+        raise FileNotFoundError("Run src/run_extra_analyses.py first for Ridge contributions.")
+
     stops = diverging_stops()
     cells = cell_records(superiority)
+    print("Bootstrapping filtered heatmap cells...")
+    interactive_cells = filtered_cells(predictions, learners, cells)
     meta = {
         "testStart": str(data_summary["test_start_date"]),
         "testRows": int(data_summary["test_rows"]),
@@ -441,6 +601,11 @@ def main() -> None:
         "learners": learners,
         "learnerLabels": LEARNER_LABELS,
         "colorStops": stops,
+        "biasColorStops": bias_stops(),
+        "biasLimit": BIAS_LIMIT,
+        "leagueGroups": [{"key": k, "label": lab} for k, lab in LEAGUE_GROUPS],
+        "valueTiers": [{"key": k, "label": lab} for k, lab, *_ in VALUE_TIERS],
+        "minCellRows": MIN_CELL_ROWS,
     }
     shards, timeline_meta = timeline_shards(
         predictions,
@@ -450,7 +615,8 @@ def main() -> None:
         learners,
     )
     meta["timeline"] = timeline_meta
-    payload = {"meta": meta, "cells": cells, "players": player_records(predictions, learners)}
+    payload = {"meta": meta, "cells": interactive_cells,
+               "players": player_records(predictions, learners)}
 
     # Shards are plain scripts so the page also works when opened from disk.
     args.timeline_dir.mkdir(parents=True, exist_ok=True)

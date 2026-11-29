@@ -1,11 +1,14 @@
 /* Linked player timeline (D3 v7).
  *
- * Three panels on one shared time axis:
+ * Four panels on one shared time axis:
  *   1. Recent form: minutes per appearance (bars) and the mean over the last
  *      five appearances (line), the window the combined model sees.
- *   2. Recorded valuation: market value as a step line; dots mark the
+ *   2. Recent-form contribution: how much the recent-form features moved the
+ *      combined model's prediction at each valuation date (LightGBM: sum of
+ *      TreeSHAP values; Ridge: sum of coefficient x standardized value).
+ *   3. Recorded valuation: market value as a step line; dots mark the
  *      irregular Transfermarkt updates.
- *   3. Prediction residual: observed − predicted change in log value for the
+ *   4. Prediction residual: observed − predicted change in log value for the
  *      long-term and combined models, plotted when the next valuation becomes
  *      known.
  *
@@ -22,6 +25,11 @@
   const TEST_START = new Date(`${meta.testStart}T00:00:00`);
   const toDate = (day) => new Date(ORIGIN.getTime() + day * 86400000);
   const modelIndex = (name) => 3 + tmeta.predictionModels.indexOf(name);
+  const contribIndex = (learner) => {
+    const i = (tmeta.contributionModels || []).indexOf(`${learner}_combined`);
+    return i < 0 ? null : 3 + tmeta.predictionModels.length + i;
+  };
+  const CONTRIB_LABEL = { lgbm: "SHAP sum", ridge: "coefficient × value" };
 
   const COLORS = {
     combined: "#2a78d6", // categorical slot 1
@@ -97,11 +105,11 @@
 
   const width = 1100;
   const margin = { top: 24, right: 150, bottom: 26, left: 150 };
-  const panelH = [110, 120, 130];
+  const panelH = [100, 92, 110, 120];
   const panelGap = 26;
-  const panelY = [0, panelH[0] + panelGap, panelH[0] + panelH[1] + 2 * panelGap];
+  const panelY = panelH.map((_, i) => d3.sum(panelH.slice(0, i)) + i * panelGap);
   const innerW = width - margin.left - margin.right;
-  const innerH = panelY[2] + panelH[2];
+  const innerH = panelY[panelY.length - 1] + panelH[panelH.length - 1];
 
   const svg = root.append("svg")
     .attr("viewBox", `0 0 ${width} ${innerH + margin.top + margin.bottom}`)
@@ -114,13 +122,14 @@
   const testLabel = g.append("text").attr("class", "tl-note").attr("y", -10);
   const updateLines = g.append("g").attr("class", "update-lines");
 
-  const panels = ["Recent form", "Recorded valuation", "Prediction residual"].map((name, i) => {
+  const PANEL_TITLES = [
+    ["Recent form", "minutes per appearance"],
+    ["Recent-form effect", "on the + recent form prediction"],
+    ["Recorded valuation", "market value"],
+    ["Prediction residual", "observed − predicted Δ log value"],
+  ];
+  const panels = PANEL_TITLES.map((titleText, i) => {
     const pg = g.append("g").attr("transform", `translate(0,${panelY[i]})`);
-    const titleText = [
-      ["Recent form", "minutes per appearance"],
-      ["Recorded valuation", "market value"],
-      ["Prediction residual", "observed − predicted Δ log value"],
-    ][i];
     const lab = pg.append("text").attr("class", "tl-panel-title").attr("x", -margin.left + 4)
       .attr("y", panelH[i] / 2 - 8);
     lab.append("tspan").attr("x", -margin.left + 4).text(titleText[0]);
@@ -131,6 +140,7 @@
       grid: pg.append("g").attr("class", "tl-grid"),
       yAxis: pg.append("g").attr("class", "tl-axis").attr("transform", `translate(${innerW},0)`),
       body: pg.append("g"),
+      sub: lab.select(".tl-panel-sub"),
     };
   });
 
@@ -220,8 +230,32 @@
       .attr("x", innerW / 2).attr("y", p1.height / 2).attr("text-anchor", "middle")
       .text("No recorded appearances in this window");
 
-    // Panel 2: valuation step line
-    const p2 = panels[1];
+    // Panel 2: recent-form contribution to the combined prediction, drawn at
+    // the valuation date when the prediction is made.
+    const pc = panels[1];
+    const iContrib = contribIndex(state.learner);
+    const contrib = iContrib == null ? [] : preds.map((p) => ({ date: toDate(p[0]), value: p[iContrib] }));
+    pc.sub.text(`log points · ${CONTRIB_LABEL[state.learner] || ""}`);
+    const cMax = Math.max(0.05, d3.max(contrib, (c) => Math.abs(c.value)) || 0.05);
+    const yCon = d3.scaleLinear().domain([-cMax * 1.15, cMax * 1.15]).range([pc.height, 0]).nice();
+    pc.yAxis.call(d3.axisRight(yCon).ticks(3).tickSize(0).tickPadding(6)
+      .tickFormat((v) => (v === 0 ? "0" : fmtSigned(v, 2))));
+    pc.grid.selectAll("line").data(yCon.ticks(3)).join("line")
+      .attr("x1", 0).attr("x2", innerW).attr("y1", yCon).attr("y2", yCon)
+      .attr("stroke", (v) => (v === 0 ? "#c3c2b7" : COLORS.grid));
+    const conW = 7;
+    pc.body.selectAll("rect.contrib").data(contrib).join("rect").attr("class", "contrib")
+      .attr("x", (c) => x(c.date) - conW / 2).attr("width", conW)
+      .attr("y", (c) => Math.min(yCon(c.value), yCon(0)))
+      .attr("height", (c) => Math.max(1, Math.abs(yCon(c.value) - yCon(0))))
+      .attr("rx", 2)
+      .attr("fill", COLORS.combined);
+    pc.body.selectAll("text.empty").data(contrib.length ? [] : [1]).join("text")
+      .attr("class", "empty tl-note").attr("x", innerW / 2).attr("y", pc.height / 2)
+      .attr("text-anchor", "middle").text("No test-period predictions for this player");
+
+    // Panel 3: valuation step line
+    const p2 = panels[2];
     const valPoints = vals.map((v) => ({ date: toDate(Math.max(v[0], 0)), raw: v[0], value: v[1] }));
     if (valPoints.length) valPoints.push({ date: x.domain()[1], raw: null, value: valPoints[valPoints.length - 1].value });
     const yVal = d3.scaleLinear().domain([0, (d3.max(vals, (v) => v[1]) || 1) * 1.1]).range([p2.height, 0]).nice();
@@ -235,8 +269,8 @@
       .attr("cx", (v) => x(toDate(v[0]))).attr("cy", (v) => yVal(v[1])).attr("r", 4.5)
       .attr("fill", "#fcfcfb").attr("stroke", COLORS.value).attr("stroke-width", 2);
 
-    // Panel 3: residuals for the selected learner
-    const p3 = panels[2];
+    // Panel 4: residuals for the selected learner
+    const p3 = panels[3];
     const iLong = modelIndex(`${state.learner}_long`);
     const iComb = modelIndex(`${state.learner}_combined`);
     const series = [
@@ -284,6 +318,7 @@
     const items = [
       { swatch: "bar", color: COLORS.minutes, text: "Minutes in a match" },
       { swatch: "line", color: COLORS.form, text: "Mean of last 5 appearances" },
+      { swatch: "bar", color: COLORS.combined, text: "Recent-form effect on the prediction" },
       { swatch: "dot", color: COLORS.value, text: "Valuation update" },
       { swatch: "line", color: COLORS.long, text: `${meta.learnerLabels[state.learner]} long-term residual` },
       { swatch: "line", color: COLORS.combined, text: `${meta.learnerLabels[state.learner]} + recent form residual` },
@@ -318,7 +353,7 @@
         const snapped = targets[bisect(targets, day)];
         const sx = x(toDate(snapped));
         crosshair.attr("x1", sx).attr("x2", sx).attr("opacity", 0.35);
-        showTooltip(event, snapped, { apps, vals, preds, iLong, iComb, form });
+        showTooltip(event, snapped, { apps, vals, preds, iLong, iComb, iContrib, form });
       })
       .on("pointerleave", () => {
         crosshair.attr("opacity", 0);
@@ -342,6 +377,11 @@
     if (valIdx >= 0) {
       const isUpdate = ctx.vals[valIdx][0] === day;
       add(isUpdate ? "Valuation update" : "Market value", fmtEuro(ctx.vals[valIdx][1]));
+    }
+    const made = ctx.iContrib == null ? null : ctx.preds.find((p) => p[0] === day);
+    if (made) {
+      add("Prediction made, + recent form", fmtSigned(made[ctx.iComb]));
+      add("of which recent-form effect", fmtSigned(made[ctx.iContrib]));
     }
     const pred = ctx.preds.find((p) => p[1] === day);
     if (pred) {
