@@ -70,6 +70,30 @@ subgroup (LightGBM), it is largest for under-20 players (2.3%) and 20-24
 (1.4%), smaller for 25-29 (0.5%), and indistinguishable from zero for 30+.
 Full tables: `subgroup_superiority.csv`.
 
+## Follow-up analyses (`run_extra_analyses.py`)
+
+**Which part of recent form helps.** Long-term model plus one recent feature
+family (hyperparameters fixed to the combined model's), MAE reduction vs. the
+long-term model:
+
+| Family | LightGBM | Ridge |
+| --- | --- | --- |
+| All recent features | +0.93% [0.80, 1.07] | +0.65% [0.53, 0.78] |
+| Availability (days since last match, span) | +0.54% [0.42, 0.67] | −0.12% [−0.15, −0.09] |
+| Playing time (minutes, vs. career) | +0.50% [0.41, 0.58] | +0.64% [0.54, 0.75] |
+| Scoring (goals, assists, per 90, vs. career) | +0.20% [0.14, 0.26] | +0.28% [0.21, 0.35] |
+| Discipline (cards) | +0.03% [−0.03, 0.08] | +0.00% |
+
+**When it helps (LightGBM).** By days to the next valuation: ≤ 90 days +2.5%,
+91–150 days +1.8%, 151–180 days −0.5%, > 180 days −0.7%. By current value:
+< €0.5m +0.4%, €0.5–2m +0.7%, €2–10m +1.1%, ≥ €10m +2.0%. Top-5 leagues +1.3%,
+other leagues +0.7%.
+
+**Bias.** Mean observed − predicted (LightGBM, long-term → combined): under 20
++0.185 → +0.184, 20–24 +0.089 → +0.084, 25–29 +0.024 → +0.028, 30+ −0.021 →
+−0.021. Young players' rises are under-predicted by both models; recent form
+does not remove this.
+
 ## Interpretation limits
 
 The target is conditional on another valuation record occurring. The model

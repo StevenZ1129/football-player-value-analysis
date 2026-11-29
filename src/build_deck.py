@@ -241,7 +241,7 @@ def slide_overview(prs):
              "next market-value change beyond a long-term profile, and for which age and "
              "position groups?", size=17, bold=True, color=WHITE),
     ], anchor=MSO_ANCHOR.MIDDLE)
-    notes(s, "[0:35] Problem: a single global score such as MAE or R-squared hides local failures. "
+    notes(s, "[0:30] Problem: a single global score such as MAE or R-squared hides local failures. "
              "Motivation: market values are public, updated irregularly, and analysts care whether "
              "recent form moves them. Objective: a controlled comparison plus linked visual views "
              "that answer not only whether recent form helps but where and for whom.")
@@ -275,7 +275,7 @@ def slide_data(prs):
             alt="Timeline of one observation: career history and the last five appearances "
                 "before valuation date tau_j are inputs; the target is the change in log value "
                 "to the next recorded valuation.")
-    notes(s, "[0:40] Each row is one valuation date tau_j for one player. The target is the change "
+    notes(s, "[0:35] Each row is one valuation date tau_j for one player. The target is the change "
              "in log market value to the NEXT RECORDED valuation. All features use only data "
              "strictly before tau_j, and the code asserts this. The target is balanced: 36% up, "
              "33% down, 31% unchanged; median gap to the next update is 168 days.")
@@ -307,7 +307,7 @@ def slide_models(prs):
     ])
     picture(s, "03_chronological_split.png", LEFT, 3.2, WIDTH, 1.68, align="center",
             alt="Chronological split: tune-train to June 2021, validation to June 2023, test after.")
-    notes(s, "[0:40] The only difference between long-term and combined within a learner is the "
+    notes(s, "[0:35] The only difference between long-term and combined within a learner is the "
              "recent-form block, so this is a feature-block ablation. The split is by time: "
              "training targets are fully observed before validation, validation before test, and "
              "intervals crossing a boundary are dropped. T is the key paper's residual-superiority "
@@ -330,40 +330,44 @@ def slide_design_heatmap(prs):
                      "the estimate."),
         ("Sparsity.", "Cells with < 50 test rows are withheld instead of colored."),
         ("Labels.", "Value and CI printed in each cell for exact reading."),
-        ("Interaction.", "Hover for details, toggle Ridge / LightGBM, click a cell for its "
-                         "players; a table view for accessibility."),
+        ("Interaction.", "Switch metric (MAE reduction or bias), filter league and value tier "
+                         "with every CI recomputed, toggle Ridge / LightGBM, click for players."),
     ], size=11.5, gap=6)
-    notes(s, "[0:50] Why a heatmap: the question is two categorical factors (age, position) and one "
+    notes(s, "[0:45] Why a heatmap: the question is two categorical factors (age, position) and one "
              "signed quantity, so a grid with color is the most compact encoding, and the margins "
              "give the one-dimensional answers. Why diverging: the sign matters, helps versus hurts, "
              "so zero is a neutral gray. Why hatching: a small cell with a big color can be noise; "
              "texture flags that without removing information. Why withhold sparse cells: coloring "
-             "a cell with 20 rows would invite over-reading.")
+             "a cell with 20 rows would invite over-reading. The bias metric uses a second diverging "
+             "palette (orange = predicted too low, purple = too high) so it cannot be confused "
+             "with the gain view.")
 
 
 def slide_design_timeline(prs):
     s = new_slide(prs, "Design: linked views and player timeline", 3)
-    picture(s, "09_demo_timeline.png", LEFT, 1.2, 5.25, 2.85,
-            alt="Linked player timeline: minutes per match, valuation steps and model residuals.")
-    text_box(s, LEFT, 4.15, 5.25, 0.7, [
+    picture(s, "09_demo_timeline.png", LEFT, 1.2, 5.25, 3.25,
+            alt="Linked player timeline: minutes, recent-form effect, valuation steps and residuals.")
+    text_box(s, LEFT, 4.5, 5.25, 0.4, [
         para("Test period shaded · player data loaded on demand · the page states that alignment "
              "in time is not causation.", size=10.5, color=MUTED),
     ])
     x2 = 5.95
     labeled_items(s, x2, 1.2, RIGHT - x2, 3.7, [
         ("Overview → detail.", "Cell → players → one player's timeline, linked by selection."),
-        ("Shared time axis.", "Three stacked panels with their own units instead of a dual axis."),
-        ("Faithful marks.", "Value as a step line (it holds until the next update); the form "
-                            "line breaks at gaps over 60 days."),
+        ("Shared time axis.", "Four stacked panels with their own units, no dual axis; a "
+                              "crosshair reads all of them at once."),
+        ("Recent-form effect.", "How much the last-5 features moved each prediction: SHAP sum "
+                                "(LightGBM) or coefficient × value (Ridge)."),
+        ("Faithful marks.", "Value as a step line; the form line breaks at gaps over 60 days."),
         ("Errors when known.", "Residuals sit at the next valuation date; orange = long-term, "
-                               "blue = + recent form in every chart."),
-        ("Crosshair.", "Snaps to the nearest match or update and reads all panels at once."),
+                               "blue = + recent form everywhere."),
     ], size=11.5, gap=6)
     notes(s, "[0:45] The heatmap answers where; the timeline answers why for this player. Panels "
              "are juxtaposed on one time axis because minutes, euros and log errors have different "
              "units. Residuals appear at the date the next valuation is published, which is when "
-             "the error becomes knowable. The color code for the two models is the same across "
-             "every chart in the project.")
+             "the error becomes knowable. The recent-form effect panel is the local explanation "
+             "from the proposal: for each prediction, how much the recent-form block pushed it up "
+             "or down. The color code for the two models is the same across every chart.")
 
 
 # 4 · Implementation & demo --------------------------------------------------
@@ -374,7 +378,7 @@ def slide_implementation(prs):
     stages = [
         ("Data", "3 dcaribou tables: valuations, players, appearances"),
         ("Features", "pandas as-of joins; leakage checks asserted in code"),
-        ("Models", "scikit-learn Ridge, LightGBM; validation tuning; bootstrap"),
+        ("Models", "Ridge, LightGBM; validation tuning; bootstrap; SHAP; ablation"),
         ("Viz data", "Python → JS: heatmap cells, player sums, 100 timeline shards"),
         ("Web app", "D3.js v7 + HTML/CSS; static, no server needed"),
     ]
@@ -411,11 +415,12 @@ def slide_implementation(prs):
         para("Engineering details", size=13, bold=True, color=PURPLE, space_after=6),
         para("One script per stage, rerunnable from the raw data with a fixed seed.", size=11.5,
              bullet=True, space_after=4),
-        para("Test set: 53,600 rows; heatmap data 1.9 MB; timelines 11.8 MB split into 100 "
-             "files loaded per player.", size=11.5, bullet=True, space_after=4),
+        para("Test set: 53,600 rows; cells and CIs precomputed for 15 league × value filters "
+             "(3.4 MB); timelines 12.6 MB in 100 files loaded per player.", size=11.5,
+             bullet=True, space_after=4),
         para("Static figures for slides come from the same outputs.", size=11.5, bullet=True),
     ])
-    notes(s, "[0:35] Scripts: train_value_models.py builds features and trains and evaluates the "
+    notes(s, "[0:30] Scripts: train_value_models.py builds features and trains and evaluates the "
              "models; build_viz_data.py turns results into compact data for the browser; the page "
              "in viz/ is plain HTML, CSS and D3 with no backend, so it opens directly from disk. "
              "Timelines are sharded so the page loads only the selected player's history.")
@@ -429,19 +434,21 @@ def slide_demo(prs):
     picture(s, "09_demo_timeline.png", x2, 1.2, RIGHT - x2, 2.6,
             alt="Linked player timeline for Justin Kalumba: minutes, valuation steps and residuals.")
     steps = [
-        "Hover a cell: gain, CI and MAE",
-        "Toggle Ridge / LightGBM",
+        "Hover a cell; switch the metric to bias",
+        "Filter: top-5 leagues, value ≥ €10m",
         "Click a cell: player distribution and lists",
-        "Click a player: linked timeline",
+        "Click a player: timeline + recent-form effect",
     ]
     paragraphs = [{"runs": [(f"{i}  ", dict(size=12, bold=True, color=PURPLE)),
                             (t, dict(size=12))], "space_after": 3}
                   for i, t in enumerate(steps, 1)]
     text_box(s, x2, 3.92, RIGHT - x2, 0.95, paragraphs)
-    notes(s, "[1:05] Live: run  python3 -m http.server 8765 --directory viz  and open "
-             "localhost:8765; if it fails, talk over these screenshots. 1) Hover Under 20 Attack. "
-             "2) Toggle Ridge and LightGBM: the age gradient survives. 3) Click the cell: most "
-             "players change little, a few gain a lot. 4) Click a player. Default example Justin "
+    notes(s, "[1:00] Live: run  python3 -m http.server 8765 --directory viz  and open "
+             "localhost:8765; if it fails, talk over these screenshots. 1) Hover Under 20 Attack, then "
+             "switch the metric to bias: young players are predicted too low. 2) Filter top-5 leagues "
+             "and value at least 10m: gains get larger. 3) Click a cell: most players change little, "
+             "a few a lot. 4) Click a player; the recent-form effect panel shows how the last five "
+             "matches moved each prediction. Default example Justin "
              "Kalumba, right winger in Ligue 1: 7 test updates, mean absolute residual 0.446 "
              "long-term vs 0.397 with recent form. 5) Hover the timeline: the crosshair aligns "
              "minutes, the valuation update and both residuals.")
@@ -483,13 +490,13 @@ def slide_heatmap(prs):
         para("LightGBM. Blue: recent form lowered error. Hatching: 95% CI includes 0.",
              size=10.5, color=MUTED),
     ])
-    notes(s, "[0:40] Read it top to bottom: the benefit fades with age, and it holds across "
+    notes(s, "[0:35] Read it top to bottom: the benefit fades with age, and it holds across "
              "positions for players under 25. Under 20 overall: +2.3%. The 30+ row is hatched "
              "everywhere: no reliable effect.")
 
 
 def slide_age(prs):
-    s = new_slide(prs, "Finding 3: the model relies on form less with age", 5)
+    s = new_slide(prs, "Backup: gain and SHAP share by age", "BACKUP")
     text_box(s, LEFT, 1.18, 5.3, 0.35, [para("MAE reduction from the last 5 matches (95% CI)",
                                              size=12.5, bold=True, color=INK2)])
     picture(s, "06_gain_by_age.png", LEFT, 1.55, 5.3, 2.5,
@@ -505,9 +512,64 @@ def slide_age(prs):
                  ("In 26% of test rows the last appearance was more than 180 days before the "
                   "valuation.", dict(size=12.5))]
     }], anchor=MSO_ANCHOR.MIDDLE)
-    notes(s, "[0:35] Two independent views agree: what the model gains (error reduction) and what "
+    notes(s, "Two independent views agree: what the model gains (error reduction) and what "
              "it uses (SHAP share, 24% under 20 down to 11% at 30+). For veterans the long-term "
              "profile already says most of it; being on the pitch at all carries signal.")
+
+
+def slide_ablation(prs):
+    s = new_slide(prs, "Finding 3: minutes and availability, not goals", 5)
+    picture(s, "11_feature_family_ablation.png", LEFT - 0.05, 1.15, 5.85, 3.75,
+            alt="MAE reduction when adding one recent feature family at a time.")
+    x = 6.3
+    callouts = [
+        ("+0.54%", "Availability alone (days since last match, span): LightGBM"),
+        ("+0.64%", "Playing time alone recovers almost all of Ridge's gain"),
+        ("≈ 0", "Cards add nothing; goals and assists add only 0.2–0.3%"),
+    ]
+    for i, (value, lab) in enumerate(callouts):
+        stat(s, x, 1.25 + i * 1.0, RIGHT - x, value, lab, value_size=20, h=0.86)
+    text_box(s, x, 4.3, RIGHT - x, 0.55, [
+        para("Long-term model + one recent family; hyperparameters fixed to the combined "
+             "model's.", size=10.5, color=MUTED),
+    ])
+    notes(s, "[0:30] We refit the model adding one recent feature family at a time. Whether and how "
+             "much a player has been playing explains the gain; scoring adds little and discipline "
+             "nothing. Dropping availability halves LightGBM's gain; dropping playing time removes "
+             "three quarters of Ridge's.")
+
+
+def slide_when(prs):
+    s = new_slide(prs, "Finding 4: near-term updates and valuable players", 5)
+    picture(s, "12_gain_by_horizon_and_value.png", LEFT, 1.15, WIDTH, 2.95, align="center",
+            alt="Gain by days to the next valuation and by current value tier.")
+    card(s, LEFT, 4.18, WIDTH, 0.67)
+    text_box(s, LEFT + 0.2, 4.18, WIDTH - 0.4, 0.67, [{
+        "runs": [("Recent form helps when the next update comes within 150 days (+1.8 to +2.5%) "
+                  "and for players worth ≥ €10m (+2.0%); ", dict(size=12.5, bold=True)),
+                 ("for updates more than 150 days ahead it slightly hurts.", dict(size=12.5))]
+    }], anchor=MSO_ANCHOR.MIDDLE)
+    notes(s, "[0:20] Recent form matters for the next update when it comes soon, and for expensive "
+             "players whose recent matches are closely watched. Over longer horizons the last five "
+             "matches are old news by the time the value is updated.")
+
+
+def slide_bias(prs):
+    s = new_slide(prs, "Finding 5: young players are predicted too low", 5)
+    picture(s, "14_demo_bias_heatmap.png", LEFT, 1.2, 4.45, 3.65,
+            alt="Bias heatmap of the long-term model: orange cells are predicted too low.")
+    x2 = 5.15
+    picture(s, "13_bias_by_age.png", x2, 1.15, RIGHT - x2, 2.85, align="center",
+            alt="Mean residual by age for both LightGBM models.")
+    card(s, x2, 4.1, RIGHT - x2, 0.75)
+    text_box(s, x2 + 0.18, 4.1, RIGHT - x2 - 0.36, 0.75, [{
+        "runs": [("Under 20: +0.18 log points (≈ 20%) too low ", dict(size=12, bold=True)),
+                 ("in both models. Adding recent form does not remove the bias.", dict(size=12))]
+    }], anchor=MSO_ANCHOR.MIDDLE)
+    notes(s, "[0:25] Switching the heatmap to the bias metric shows a different problem: both models "
+             "systematically under-predict how much young players rise, about 20 percent, and "
+             "slightly over-predict players over 30. Recent form barely changes this, so the gap "
+             "is not about missing recent matches; it points to factors outside our features.")
 
 
 def slide_limitations(prs):
@@ -528,13 +590,14 @@ def slide_limitations(prs):
     x2 = LEFT + w + 0.3
     card(s, x2, TOP, RIGHT - x2, 3.0, fill=WHITE, line=PURPLE)
     text_box(s, x2 + 0.25, TOP + 0.2, RIGHT - x2 - 0.5, 2.7, [
-        para("Expert formative review", size=15, bold=True, color=PURPLE, space_after=8),
-        para("[To be filled in by Lisa: participants, tasks, and 2–3 findings]", size=12.5,
-             italic=True, color=MUTED),
+        para("Evaluation", size=15, bold=True, color=PURPLE, space_after=8),
+        para("Not yet completed.", size=13, bold=True, space_after=6),
+        para("A user evaluation of the interface has not been carried out. The model results are "
+             "evaluated on a held-out test period with bootstrap CIs.", size=12.5, color=INK2),
     ])
-    notes(s, "[0:15] Be upfront about the selection effect and stale match histories. Evaluation: "
-             "the proposal's timed study was replaced by a qualitative formative review with "
-             "football or data-analysis experts.")
+    notes(s, "[0:15] Be upfront about the selection effect and stale match histories. Evaluation of "
+             "the interface with users has not been done yet; only the models are evaluated, on a "
+             "held-out test period.")
 
 
 # 6 · Team contributions -----------------------------------------------------
@@ -554,7 +617,7 @@ def slide_team(prs):
             "[Please confirm or edit]",
         ], True),
         ("Lisa Zhang", [
-            "Linked player timeline and expert formative review (role in the Nov 3 update)",
+            "Linked player timeline (role in the Nov 3 update)",
             "[Please confirm or edit]",
         ], True),
     ]
@@ -576,20 +639,22 @@ def slide_takeaways(prs):
     s = new_slide(prs, "Takeaways")
     items = [
         ("+0.9%", "Overall MAE reduction from recent form (LightGBM); the 95% CI excludes 0."),
-        ("+2.3% → 0", "Gain under 20 vs. 30+. A single global score hides this gradient."),
-        ("Cell → player → time", "Linked partition and timeline views explain where and for whom."),
+        ("Young · soon · minutes", "Gains concentrate in young players, near-term updates, and "
+                                   "playing time and availability, not goals."),
+        ("+0.18", "Under-20 values are predicted too low (log pts); recent form does not fix it."),
     ]
     w, gap = 2.9, 0.2
     for i, (value, body) in enumerate(items):
         x = LEFT + i * (w + gap)
         card(s, x, TOP, w, 2.15)
         text_box(s, x + 0.22, TOP + 0.22, w - 0.44, 1.8, [
-            para(value, size=24 if i < 2 else 18, bold=True, color=PURPLE, space_after=10),
+            para(value, size=18 if i == 1 else 24, bold=True, color=PURPLE, space_after=10),
             para(body, size=14, color=INK),
         ])
     text_box(s, LEFT, 3.75, WIDTH, 0.6, [para("Thank you. Questions?", size=20, bold=True,
                                               color=PURPLE)], anchor=MSO_ANCHOR.MIDDLE)
-    notes(s, "[0:15] Recap in three sentences, then open for questions. Likely questions and "
+    notes(s, "[0:15] Recap in three sentences: small but real overall; concentrated where it should be; "
+             "and a bias that recent form cannot fix. Then open for questions. Likely questions and "
              "answers are in presentation/slides_outline.md.")
 
 
@@ -618,9 +683,9 @@ def main() -> None:
     for build in (slide_overview, slide_data, slide_models,
                   slide_design_heatmap, slide_design_timeline,
                   slide_implementation, slide_demo,
-                  slide_results, slide_heatmap, slide_age, slide_limitations,
-                  slide_team, slide_takeaways,
-                  slide_backup_ridge, slide_backup_shap):
+                  slide_results, slide_heatmap, slide_ablation, slide_when, slide_bias,
+                  slide_limitations, slide_team, slide_takeaways,
+                  slide_backup_ridge, slide_age, slide_backup_shap):
         build(prs)
     prs.save(str(OUT))
     print(f"Wrote {OUT.relative_to(ROOT)} with {len(prs.slides)} slides")

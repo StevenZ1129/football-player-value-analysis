@@ -6,22 +6,25 @@ Structure follows the six required parts: overview, data & methodology, visualiz
 | # | Section | Slide | Time |
 |---|---|---|---|
 | 1 |  | When Does Recent Performance Improve Predictions of Football Player Market-Value Changes? | 0:10 |
-| 2 | 1 · Project Overview | Project overview | 0:35 |
-| 3 | 2 · Data & Methodology | Data and prediction target | 0:40 |
-| 4 | 2 · Data & Methodology | Methodology: models and evaluation protocol | 0:40 |
-| 5 | 3 · Visualization Design | Design: residual-superiority heatmap | 0:50 |
+| 2 | 1 · Project Overview | Project overview | 0:30 |
+| 3 | 2 · Data & Methodology | Data and prediction target | 0:35 |
+| 4 | 2 · Data & Methodology | Methodology: models and evaluation protocol | 0:35 |
+| 5 | 3 · Visualization Design | Design: residual-superiority heatmap | 0:45 |
 | 6 | 3 · Visualization Design | Design: linked views and player timeline | 0:45 |
-| 7 | 4 · Implementation & Demo | Implementation: from raw tables to a linked web view | 0:35 |
-| 8 | 4 · Implementation & Demo | Live demo | 1:05 |
+| 7 | 4 · Implementation & Demo | Implementation: from raw tables to a linked web view | 0:30 |
+| 8 | 4 · Implementation & Demo | Live demo | 1:00 |
 | 9 | 5 · Key Findings & Insights | Finding 1: a small but reliable overall gain | 0:30 |
-| 10 | 5 · Key Findings & Insights | Finding 2: gains concentrate in young players | 0:40 |
-| 11 | 5 · Key Findings & Insights | Finding 3: the model relies on form less with age | 0:35 |
-| 12 | 5 · Key Findings & Insights | Limitations and evaluation | 0:15 |
-| 13 | 6 · Team Contributions | Team contributions | 0:20 |
-| 14 |  | Takeaways | 0:15 |
-| 15 | Backup | Backup: the same heatmap for Ridge | – |
-| 16 | Backup | Backup: what the model uses (SHAP) | – |
-| | | **Total (main slides)** | **7:55** |
+| 10 | 5 · Key Findings & Insights | Finding 2: gains concentrate in young players | 0:35 |
+| 11 | 5 · Key Findings & Insights | Finding 3: minutes and availability, not goals | 0:30 |
+| 12 | 5 · Key Findings & Insights | Finding 4: near-term updates and valuable players | 0:20 |
+| 13 | 5 · Key Findings & Insights | Finding 5: young players are predicted too low | 0:25 |
+| 14 | 5 · Key Findings & Insights | Limitations and evaluation | 0:15 |
+| 15 | 6 · Team Contributions | Team contributions | 0:20 |
+| 16 |  | Takeaways | 0:15 |
+| 17 | Backup | Backup: the same heatmap for Ridge | – |
+| 18 | Backup | Backup: gain and SHAP share by age | – |
+| 19 | Backup | Backup: what the model uses (SHAP) | – |
+| | | **Total (main slides)** | **8:00** |
 
 ## Speaker notes
 
@@ -43,11 +46,11 @@ The only difference between long-term and combined within a learner is the recen
 
 ### 5. Design: residual-superiority heatmap
 
-Why a heatmap: the question is two categorical factors (age, position) and one signed quantity, so a grid with color is the most compact encoding, and the margins give the one-dimensional answers. Why diverging: the sign matters, helps versus hurts, so zero is a neutral gray. Why hatching: a small cell with a big color can be noise; texture flags that without removing information. Why withhold sparse cells: coloring a cell with 20 rows would invite over-reading.
+Why a heatmap: the question is two categorical factors (age, position) and one signed quantity, so a grid with color is the most compact encoding, and the margins give the one-dimensional answers. Why diverging: the sign matters, helps versus hurts, so zero is a neutral gray. Why hatching: a small cell with a big color can be noise; texture flags that without removing information. Why withhold sparse cells: coloring a cell with 20 rows would invite over-reading. The bias metric uses a second diverging palette (orange = predicted too low, purple = too high) so it cannot be confused with the gain view.
 
 ### 6. Design: linked views and player timeline
 
-The heatmap answers where; the timeline answers why for this player. Panels are juxtaposed on one time axis because minutes, euros and log errors have different units. Residuals appear at the date the next valuation is published, which is when the error becomes knowable. The color code for the two models is the same across every chart in the project.
+The heatmap answers where; the timeline answers why for this player. Panels are juxtaposed on one time axis because minutes, euros and log errors have different units. Residuals appear at the date the next valuation is published, which is when the error becomes knowable. The recent-form effect panel is the local explanation from the proposal: for each prediction, how much the recent-form block pushed it up or down. The color code for the two models is the same across every chart.
 
 ### 7. Implementation: from raw tables to a linked web view
 
@@ -55,7 +58,7 @@ Scripts: train_value_models.py builds features and trains and evaluates the mode
 
 ### 8. Live demo
 
-Live: run  python3 -m http.server 8765 --directory viz  and open localhost:8765; if it fails, talk over these screenshots. 1) Hover Under 20 Attack. 2) Toggle Ridge and LightGBM: the age gradient survives. 3) Click the cell: most players change little, a few gain a lot. 4) Click a player. Default example Justin Kalumba, right winger in Ligue 1: 7 test updates, mean absolute residual 0.446 long-term vs 0.397 with recent form. 5) Hover the timeline: the crosshair aligns minutes, the valuation update and both residuals.
+Live: run  python3 -m http.server 8765 --directory viz  and open localhost:8765; if it fails, talk over these screenshots. 1) Hover Under 20 Attack, then switch the metric to bias: young players are predicted too low. 2) Filter top-5 leagues and value at least 10m: gains get larger. 3) Click a cell: most players change little, a few a lot. 4) Click a player; the recent-form effect panel shows how the last five matches moved each prediction. Default example Justin Kalumba, right winger in Ligue 1: 7 test updates, mean absolute residual 0.446 long-term vs 0.397 with recent form. 5) Hover the timeline: the crosshair aligns minutes, the valuation update and both residuals.
 
 ### 9. Finding 1: a small but reliable overall gain
 
@@ -65,27 +68,39 @@ Small but real. Direction accuracy rises from 28.8% for M0 to 55.6% for LightGBM
 
 Read it top to bottom: the benefit fades with age, and it holds across positions for players under 25. Under 20 overall: +2.3%. The 30+ row is hatched everywhere: no reliable effect.
 
-### 11. Finding 3: the model relies on form less with age
+### 11. Finding 3: minutes and availability, not goals
 
-Two independent views agree: what the model gains (error reduction) and what it uses (SHAP share, 24% under 20 down to 11% at 30+). For veterans the long-term profile already says most of it; being on the pitch at all carries signal.
+We refit the model adding one recent feature family at a time. Whether and how much a player has been playing explains the gain; scoring adds little and discipline nothing. Dropping availability halves LightGBM's gain; dropping playing time removes three quarters of Ridge's.
 
-### 12. Limitations and evaluation
+### 12. Finding 4: near-term updates and valuable players
 
-Be upfront about the selection effect and stale match histories. Evaluation: the proposal's timed study was replaced by a qualitative formative review with football or data-analysis experts.
+Recent form matters for the next update when it comes soon, and for expensive players whose recent matches are closely watched. Over longer horizons the last five matches are old news by the time the value is updated.
 
-### 13. Team contributions
+### 13. Finding 5: young players are predicted too low
+
+Switching the heatmap to the bias metric shows a different problem: both models systematically under-predict how much young players rise, about 20 percent, and slightly over-predict players over 30. Recent form barely changes this, so the gap is not about missing recent matches; it points to factors outside our features.
+
+### 14. Limitations and evaluation
+
+Be upfront about the selection effect and stale match histories. Evaluation of the interface with users has not been done yet; only the models are evaluated, on a held-out test period.
+
+### 15. Team contributions
 
 Each member names their own part in one sentence. Ishanvi's and Lisa's entries are taken from the roles in our Nov 3 project update and must be confirmed.
 
-### 14. Takeaways
+### 16. Takeaways
 
-Recap in three sentences, then open for questions. Likely questions and answers are in presentation/slides_outline.md.
+Recap in three sentences: small but real overall; concentrated where it should be; and a bias that recent form cannot fix. Then open for questions. Likely questions and answers are in presentation/slides_outline.md.
 
-### 15. Backup: the same heatmap for Ridge
+### 17. Backup: the same heatmap for Ridge
 
 Ridge agrees on the main pattern: positive under 30, negative at 30+ (-0.4%, CI -0.8 to -0.1). Ridge alpha 100,000.
 
-### 16. Backup: what the model uses (SHAP)
+### 18. Backup: gain and SHAP share by age
+
+Two independent views agree: what the model gains (error reduction) and what it uses (SHAP share, 24% under 20 down to 11% at 30+). For veterans the long-term profile already says most of it; being on the pitch at all carries signal.
+
+### 19. Backup: what the model uses (SHAP)
 
 LightGBM uses an L1 objective, 31 leaves, 152 and 208 boosting rounds for the long-term and combined models, learning rate 0.03.
 
@@ -99,4 +114,6 @@ LightGBM uses an L1 objective, 31 leaves, 152 and 208 boosting rounds for the lo
 | Why are 31% of changes zero? | The dataset contains consecutive valuation records with the same value. We keep them as real outcomes; M0 predicts exactly this case, which is why it is a strong baseline. |
 | Does form *cause* value changes? | No claim. Both target and features are observational, and a transfer or injury can drive both. |
 | Why bootstrap by player? | Rows from the same player are correlated; resampling players keeps the intervals honest. |
+| Why are young players predicted too low? | Both models under-predict under-20 changes by about 0.18 log points; recent form barely changes it. Young players' values rise in jumps (transfers, breakthroughs) our features do not capture, and LightGBM's L1 objective predicts the median change. |
+| Which part of recent form matters? | Playing time and availability (days since last match). Goals and assists add 0.2–0.3%; cards nothing (feature-family ablation). |
 | Why is under-20 GK empty? | Fewer than 50 test rows; we withhold the cell instead of coloring noise. |

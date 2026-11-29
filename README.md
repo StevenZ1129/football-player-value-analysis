@@ -36,6 +36,7 @@ python3 -m venv .venv
 ```bash
 .venv/bin/python src/analyze_target_feasibility.py   # target audit -> output/
 .venv/bin/python src/train_value_models.py           # models      -> output/models/
+.venv/bin/python src/run_extra_analyses.py           # ablation, breakdowns -> output/models/
 ```
 
 Useful options for `train_value_models.py`: `--test-start-date` (default
@@ -89,6 +90,19 @@ before the current valuation date; the script asserts this.
   predictions, absolute errors, `T` per learner, and the summed SHAP of the
   recent block, for the linked player views.
 
+From `run_extra_analyses.py`:
+
+- `feature_family_ablation.csv`: the recent block split into four families
+  (scoring, playing time, discipline, availability). Each family is dropped from,
+  and separately added alone to, the long-term model; hyperparameters are fixed
+  to those chosen for the combined model. Gains vs. the long-term model with
+  player-level bootstrap CIs.
+- `error_breakdowns.csv`: MAE, gain and bias (mean observed − predicted) by
+  current value tier, days to the next valuation, and league group (top-5 vs.
+  other).
+- `ridge_recent_contributions.csv.gz` (not committed): per test row, the Ridge
+  recent-block contribution (coefficient × standardized value, summed).
+
 Age groups follow the proposal and use completed years: `under_20`,
 `20_to_24`, `25_to_29`, `30_plus`.
 
@@ -102,19 +116,40 @@ python3 -m http.server 8765 --directory viz          # then open http://localhos
 `viz/index.html` (D3 v7) links two views:
 
 - **Residual-superiority heatmap**: age group × position (plus marginals),
-  colored by the relative MAE reduction from the recent-form block, with
-  bootstrap CIs; hatching marks cells whose 95% CI includes 0. Toggle
-  LightGBM/Ridge, hover for details, click a cell to see the per-player
-  distribution and the players helped or hurt most. "Show as table" gives
-  the same numbers as a table.
-- **Linked player timeline**: click a player (or search by name) to see,
-  on one time axis, minutes per appearance with the last-five mean, the
-  recorded market value with its irregular update dates, and the long-term
-  vs. combined residuals at each test-period update.
+  with bootstrap CIs; hatching marks cells whose 95% CI includes 0.
+  - Metric: MAE reduction from the recent-form block (blue/red), or the bias
+    (mean observed − predicted) of the long-term or combined model
+    (orange = predicted too low, purple = too high).
+  - Filters: league group (top-5 leagues vs. others) and current value tier;
+    every filtered cell has its own precomputed bootstrap CI, and cells with
+    fewer than 50 rows are withheld.
+  - Toggle LightGBM/Ridge, hover for details, click a cell to see the
+    per-player distribution and the most extreme players. "Show as table"
+    gives the same numbers as a table.
+  - The initial view can be set in the URL, e.g.
+    `?metric=biasLong&league=top5&tier=10m_plus`.
+- **Linked player timeline**: click a player (or search by name) to see, on
+  one time axis, minutes per appearance with the last-five mean, the
+  recent-form effect on each prediction (LightGBM SHAP sum or Ridge
+  coefficient × value), the recorded market value with its irregular update
+  dates, and the long-term vs. combined residuals at each test-period update.
 
 The page also opens directly from disk. D3 is loaded from a CDN, so it needs
 an internet connection. Static copies of the heatmap are written to
 `output/figures/residual_superiority_<learner>.png`.
+
+## Presentation (`presentation/`)
+
+```bash
+.venv/bin/python src/make_slide_figures.py           # slide figures
+.venv/bin/python src/capture_screenshots.py          # page screenshots (server must run)
+.venv/bin/python src/build_deck.py                   # deck from the team template
+```
+
+`build_deck.py` reads the team's Google Slides export
+(`presentation/deck/original_from_google.pptx`) and writes
+`Team8_Final_Presentation.pptx`; both .pptx files are kept out of git.
+`presentation/slides_outline.md` holds the slide plan, speaker notes and Q&A.
 
 ## Limitations
 

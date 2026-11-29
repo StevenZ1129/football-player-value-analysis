@@ -369,6 +369,106 @@ def fig_shap_share() -> None:
     save(fig, "07b_recent_shap_share_by_age.png")
 
 
+def _dot_ci(ax, ys, values, lows, highs, color, label):
+    ax.hlines(ys, lows, highs, color=color, lw=3)
+    ax.plot(values, ys, "o", ms=10, color=color, mec=SURFACE, mew=2, label=label)
+
+
+def fig_ablation() -> None:
+    """Gain of the long-term model plus ONE recent feature family."""
+    abl = pd.read_csv(MODELS / "feature_family_ablation.csv")
+    order = [("all_recent", "All recent features"), ("only_availability", "Availability"),
+             ("only_playing_time", "Playing time"), ("only_scoring", "Scoring"),
+             ("only_discipline", "Discipline")]
+    fig, ax = plt.subplots(figsize=(8.6, 4.0))
+    ys = np.arange(len(order))[::-1].astype(float)
+    for learner, color, off, lab in (("lgbm", BLUE, 0.13, "LightGBM"), ("ridge", MUTED, -0.13, "Ridge")):
+        d = abl.loc[abl["learner"] == learner].set_index("variant")
+        vals = np.array([d.loc[v, "gain_vs_long"] * 100 for v, _ in order])
+        lo = np.array([d.loc[v, "gain_ci_low"] * 100 for v, _ in order])
+        hi = np.array([d.loc[v, "gain_ci_high"] * 100 for v, _ in order])
+        _dot_ci(ax, ys + off, vals, lo, hi, color, lab)
+        for y, v, h in zip(ys + off, vals, hi):
+            ax.text(max(h, v) + 0.04, y, f"{v:+.2f}%", va="center", fontsize=10.5, color=INK)
+    ax.axvline(0, color=INK2, lw=1)
+    ax.set_yticks(ys, [lab for _, lab in order], fontsize=12.5, color=INK)
+    ax.get_yticklabels()[0].set_fontweight("bold")
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}%"))
+    ax.set_xlabel("MAE reduction vs. long-term model (95% CI)", fontsize=11)
+    ax.grid(axis="x", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    ax.set_xlim(-0.25, 1.25)
+    ax.legend(frameon=False, loc="lower right", fontsize=11)
+    save(fig, "11_feature_family_ablation.png")
+
+
+def fig_breakdowns() -> None:
+    """Gain by days to the next valuation and by current value tier."""
+    br = pd.read_csv(MODELS / "error_breakdowns.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 3.9), sharey=True)
+    for ax, dim, title in ((axes[0], "horizon", "Days to the next valuation"),
+                           (axes[1], "value_tier", "Current market value")):
+        d = br.loc[br["dimension"] == dim]
+        groups = list(dict.fromkeys(d["group_label"]))
+        xs = np.arange(len(groups)).astype(float)
+        for learner, color, off, lab in (("lgbm", BLUE, -0.12, "LightGBM"), ("ridge", MUTED, 0.12, "Ridge")):
+            dl = d.loc[d["learner"] == learner].set_index("group_label").loc[groups]
+            g = dl["gain_vs_long"].to_numpy() * 100
+            ax.vlines(xs + off, dl["gain_ci_low"] * 100, dl["gain_ci_high"] * 100, color=color, lw=3)
+            ax.plot(xs + off, g, "o", ms=10, color=color, mec=SURFACE, mew=2, label=lab)
+            if learner == "lgbm":
+                for xi, gi in zip(xs + off, g):
+                    ax.text(xi - 0.09, gi, f"{gi:+.1f}%", ha="right", va="center", fontsize=10.5, color=INK)
+        ax.axhline(0, color=INK2, lw=1)
+        ax.set_xticks(xs, groups, fontsize=11.5, color=INK)
+        ax.tick_params(axis="x", length=0)
+        ax.set_title(title, loc="left", fontsize=12.5, color=INK, fontweight="bold", pad=8)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.set_xlim(-0.55, len(groups) - 0.45)
+    axes[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}%"))
+    axes[0].set_ylabel("MAE reduction from last 5 matches")
+    axes[1].legend(frameon=False, loc="upper left", fontsize=11)
+    fig.tight_layout(w_pad=2.5)
+    save(fig, "12_gain_by_horizon_and_value.png")
+
+
+def fig_bias_by_age() -> None:
+    """Mean signed residual by age group for both LightGBM models."""
+    import json as _json
+    text = (ROOT / "viz" / "data" / "heatmap_data.js").read_text(encoding="utf-8")
+    cells = _json.loads(text[text.index("=") + 1:].strip().rstrip(";"))["cells"]
+    ages = ["under_20", "20_to_24", "25_to_29", "30_plus"]
+    pick = {c["age"]: c for c in cells if c["learner"] == "lgbm" and c["league"] == "all"
+            and c["tier"] == "all" and c["position"] == "all"}
+    fig, ax = plt.subplots(figsize=(6.4, 4.0))
+    xs = np.arange(len(ages)).astype(float)
+    for key, color, off, lab in (("biasLong", ORANGE, -0.15, "Long-term"),
+                                 ("biasCombined", BLUE, 0.15, "+ recent form")):
+        v = np.array([pick[a][key] for a in ages])
+        lo = np.array([pick[a][key + "Low"] for a in ages])
+        hi = np.array([pick[a][key + "High"] for a in ages])
+        ax.bar(xs + off, v, width=0.28, color=color, label=lab)
+        ax.vlines(xs + off, lo, hi, color=INK, lw=1.2)
+    for xi, a in zip(xs, ages):
+        v, lo, hi = pick[a]["biasLong"], pick[a]["biasLongLow"], pick[a]["biasLongHigh"]
+        ax.text(xi - 0.15, hi + 0.008 if v >= 0 else lo - 0.008, f"{v:+.2f}", ha="center",
+                va="bottom" if v >= 0 else "top", fontsize=10.5, color=INK)
+    ax.axhline(0, color=INK2, lw=1)
+    ax.set_xticks(xs, [AGE_LABELS[a] for a in ages], fontsize=12.5, color=INK)
+    ax.tick_params(axis="x", length=0)
+    ax.set_ylabel("Mean observed − predicted (log pts)")
+    ax.grid(axis="y", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper right", fontsize=11)
+    ax.set_title("LightGBM; positive = the model predicts too low", loc="left", fontsize=10.5,
+                 color=MUTED, pad=6)
+    ax.set_ylim(-0.06, 0.24)
+    save(fig, "13_bias_by_age.png")
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     fig_setup()
@@ -379,6 +479,9 @@ def main() -> None:
     fig_age()
     fig_shap()
     fig_shap_share()
+    fig_ablation()
+    fig_breakdowns()
+    fig_bias_by_age()
 
 
 if __name__ == "__main__":
