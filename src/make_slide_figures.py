@@ -148,7 +148,7 @@ def fig_split() -> None:
     end = pd.Timestamp(summary["maximum_modeling_date"])
     to_x = lambda d: d.year + (d.day_of_year - 1) / 365.25  # noqa: E731
 
-    fig, ax = plt.subplots(figsize=(12, 2.9))
+    fig, ax = plt.subplots(figsize=(9.5, 2.5))
     blocks = [
         (start, val, "#cde2fb", "Tune-train", int(float(summary["tune_train_rows"]))),
         (val, test, "#86b6ef", "Validation", int(float(summary["validation_rows"]))),
@@ -173,12 +173,8 @@ def fig_split() -> None:
                 color=INK)
     ax.text(to_x(start), -0.12, start.strftime("%b %Y"), ha="left", va="top", fontsize=11, color=MUTED)
     ax.text(to_x(end), -0.12, end.strftime("%b %Y"), ha="right", va="top", fontsize=11, color=MUTED)
-    ax.text(to_x(start), -0.55,
-            "Rows whose valuation interval crosses a boundary are dropped. Hyperparameters are "
-            "chosen on validation MAE only; test is used once.",
-            ha="left", va="top", fontsize=11, color=INK2)
     ax.set_xlim(to_x(start) - 0.1, to_x(end) + 0.1)
-    ax.set_ylim(-0.9, 1.75)
+    ax.set_ylim(-0.45, 1.75)
     ax.axis("off")
     save(fig, "03_chronological_split.png")
 
@@ -257,7 +253,8 @@ def fig_heatmap() -> None:
     for learner in ("lgbm", "ridge"):
         path = OUT / f"05_heatmap_{learner}.png"
         render_static(cells, learner, diverging_stops(), meta, path, show_title=False,
-                      surface=SURFACE)
+                      surface=SURFACE, figsize=(7.6, 5.0), show_subtitle=False,
+                      show_players=False)
         print(f"Wrote {path.relative_to(ROOT)}")
 
 
@@ -353,6 +350,25 @@ def fig_shap() -> None:
     save(fig, "07_shap.png")
 
 
+def fig_shap_share() -> None:
+    """Standalone version of the right panel of 07_shap for a half-width slot."""
+    shap = pd.read_csv(MODELS / "lgbm_shap_summary.csv")
+    ages = ["under_20", "20_to_24", "25_to_29", "30_plus"]
+    sums = shap.groupby("block")[ages].sum()
+    share = (sums.loc["recent"] / sums.sum()) * 100
+    fig, ax = plt.subplots(figsize=(6.4, 4.2))
+    xs = np.arange(len(ages))
+    ax.bar(xs, share.values, color=BLUE, width=0.6)
+    for xi, v in zip(xs, share.values):
+        ax.text(xi, v + 0.5, f"{v:.0f}%", ha="center", va="bottom", fontsize=15, color=INK)
+    ax.set_xticks(xs, [AGE_LABELS[a] for a in ages], fontsize=14, color=INK)
+    ax.set_yticks([])
+    ax.spines[["left"]].set_visible(False)
+    ax.tick_params(axis="x", length=0)
+    ax.set_ylim(0, max(share.values) * 1.22)
+    save(fig, "07b_recent_shap_share_by_age.png")
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     fig_setup()
@@ -362,6 +378,7 @@ def main() -> None:
     fig_heatmap()
     fig_age()
     fig_shap()
+    fig_shap_share()
 
 
 if __name__ == "__main__":
