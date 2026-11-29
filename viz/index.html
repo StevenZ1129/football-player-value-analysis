@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where does recent form help? Residual-superiority heatmap</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="viz-root">
+    <header class="page-header">
+      <h1>Where does recent form improve the prediction?</h1>
+      <p class="subtitle" id="subtitle"></p>
+    </header>
+
+    <div class="controls" role="toolbar" aria-label="Chart controls">
+      <div class="segmented" id="learner-toggle" role="radiogroup" aria-label="Learner"></div>
+      <button type="button" class="ghost" id="table-toggle" aria-pressed="false">Show as table</button>
+    </div>
+
+    <div class="layout">
+      <section class="card heatmap-card" aria-labelledby="heatmap-title">
+        <h2 id="heatmap-title" class="card-title">Relative MAE reduction, long-term → long-term + last 5 matches</h2>
+        <div id="heatmap"></div>
+        <div id="legend"></div>
+        <div id="cell-table" hidden></div>
+      </section>
+
+      <section class="card detail-card" aria-live="polite">
+        <div id="detail"></div>
+      </section>
+    </div>
+
+    <section class="card timeline-card" id="timeline-card" aria-label="Linked player timeline">
+      <div id="timeline"></div>
+    </section>
+
+    <footer class="notes">
+      <p>Cell value = Σ(|r<sub>long</sub>| − |r<sub>combined</sub>|) / Σ|r<sub>long</sub>| on the chronological
+        test set. Brackets and hatching use a player-level bootstrap (1,000 resamples). Cells with fewer than 50 test rows
+        are not shown. Associations only: recent form is not shown to cause value changes.</p>
+    </footer>
+  </main>
+
+  <div class="tooltip" id="tooltip" role="status" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="data/heatmap_data.js"></script>
+  <script src="js/heatmap.js"></script>
+  <script src="js/timeline.js"></script>
+</body>
+</html>

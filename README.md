@@ -92,6 +92,30 @@ before the current valuation date; the script asserts this.
 Age groups follow the proposal and use completed years: `under_20`,
 `20_to_24`, `25_to_29`, `30_plus`.
 
+## Interactive views (`viz/`)
+
+```bash
+.venv/bin/python src/build_viz_data.py               # data for viz/ + static PNGs
+python3 -m http.server 8765 --directory viz          # then open http://localhost:8765
+```
+
+`viz/index.html` (D3 v7) links two views:
+
+- **Residual-superiority heatmap**: age group × position (plus marginals),
+  colored by the relative MAE reduction from the recent-form block, with
+  bootstrap CIs; hatching marks cells whose 95% CI includes 0. Toggle
+  LightGBM/Ridge, hover for details, click a cell to see the per-player
+  distribution and the players helped or hurt most. "Show as table" gives
+  the same numbers as a table.
+- **Linked player timeline**: click a player (or search by name) to see,
+  on one time axis, minutes per appearance with the last-five mean, the
+  recorded market value with its irregular update dates, and the long-term
+  vs. combined residuals at each test-period update.
+
+The page also opens directly from disk. D3 is loaded from a CDN, so it needs
+an internet connection. Static copies of the heatmap are written to
+`output/figures/residual_superiority_<learner>.png`.
+
 ## Limitations
 
 - Only players with at least five recorded prior appearances are modeled.
