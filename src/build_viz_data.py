@@ -297,6 +297,9 @@ def render_static(
     path: Path,
     show_title: bool = True,
     surface: str = "#fcfcfb",
+    figsize: tuple[float, float] = (9.6, 6.4),
+    show_subtitle: bool = True,
+    show_players: bool = True,
 ) -> None:
     import matplotlib
 
@@ -324,7 +327,7 @@ def render_static(
     def y0(ri: int) -> float:
         return ri * cell_h + (margin_gap if ri == len(AGE_ORDER) else 0.0)
 
-    fig, ax = plt.subplots(figsize=(9.6, 6.4), dpi=200)
+    fig, ax = plt.subplots(figsize=figsize, dpi=200)
     fig.patch.set_facecolor(surface)
     ax.set_facecolor(surface)
 
@@ -348,14 +351,15 @@ def render_static(
             if not cell["ciExcludesZero"]:
                 ax.add_patch(Rectangle((x, y), w, h, facecolor="none",
                                        edgecolor=hatch_ink, hatch="///", linewidth=0))
-            ax.text(x + w / 2, y + h * 0.33, f"{cell['gainPct']:+.1f}%",
+            ax.text(x + w / 2, y + h * (0.33 if show_players else 0.38), f"{cell['gainPct']:+.1f}%",
                     ha="center", va="center", fontsize=15, fontweight="bold",
                     color=text_color)
-            ax.text(x + w / 2, y + h * 0.6,
+            ax.text(x + w / 2, y + h * (0.6 if show_players else 0.74),
                     f"[{cell['gainLowPct']:+.1f}, {cell['gainHighPct']:+.1f}]",
                     ha="center", va="center", fontsize=8.5, color=sub_color)
-            ax.text(x + w / 2, y + h * 0.8, f"{int(cell['players']):,} players",
-                    ha="center", va="center", fontsize=7.5, color=sub_color)
+            if show_players:
+                ax.text(x + w / 2, y + h * 0.8, f"{int(cell['players']):,} players",
+                        ha="center", va="center", fontsize=7.5, color=sub_color)
 
     for ci, pos in enumerate(cols):
         ax.text(x0(ci) + cell_w / 2, -0.08, POSITION_LABELS[pos], ha="center",
@@ -369,17 +373,18 @@ def render_static(
     total_w = x0(len(cols) - 1) + cell_w
     total_h = y0(len(rows) - 1) + cell_h
     ax.set_xlim(-0.95, total_w + 0.05)
-    ax.set_ylim(total_h + 0.62, -0.75 if show_title else -0.55)
+    ax.set_ylim(total_h + 0.62, -0.75 if show_title else (-0.55 if show_subtitle else -0.3))
     ax.axis("off")
 
     if show_title:
         ax.text(-0.95, -0.62, "Where does recent form improve the prediction?",
                 fontsize=15, fontweight="bold", color=ink, va="bottom")
-    ax.text(-0.95, -0.44,
-            f"{LEARNER_LABELS[learner]}: relative MAE reduction from adding last-five-match "
-            f"features, test set from {meta['testStart']}. "
-            "Brackets: player-level bootstrap 95% CI.",
-            fontsize=9, color=ink2, va="bottom")
+    if show_subtitle:
+        ax.text(-0.95, -0.44,
+                f"{LEARNER_LABELS[learner]}: relative MAE reduction from adding last-five-match "
+                f"features, test set from {meta['testStart']}. "
+                "Brackets: player-level bootstrap 95% CI.",
+                fontsize=9, color=ink2, va="bottom")
 
     # Legend: continuous bar plus the hatch key.
     lx, ly, lw, lh = 0.0, total_h + 0.28, 2.4, 0.12
