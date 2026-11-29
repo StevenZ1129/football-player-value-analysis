@@ -295,6 +295,8 @@ def render_static(
     stops: list[dict[str, object]],
     meta: dict[str, object],
     path: Path,
+    show_title: bool = True,
+    surface: str = "#fcfcfb",
 ) -> None:
     import matplotlib
 
@@ -306,7 +308,7 @@ def render_static(
     plt.rcParams["font.family"] = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
     plt.rcParams["hatch.linewidth"] = 0.6
     hatch_ink = (0.04, 0.04, 0.04, 0.13)
-    ink, ink2, muted, surface = "#0b0b0b", "#52514e", "#898781", "#fcfcfb"
+    ink, ink2, muted = "#0b0b0b", "#52514e", "#898781"
     cmap = LinearSegmentedColormap.from_list(
         "diverging", [((s["t"] + 1) / 2, s["color"]) for s in stops]
     )
@@ -367,11 +369,12 @@ def render_static(
     total_w = x0(len(cols) - 1) + cell_w
     total_h = y0(len(rows) - 1) + cell_h
     ax.set_xlim(-0.95, total_w + 0.05)
-    ax.set_ylim(total_h + 0.62, -0.75)
+    ax.set_ylim(total_h + 0.62, -0.75 if show_title else -0.55)
     ax.axis("off")
 
-    ax.text(-0.95, -0.62, "Where does recent form improve the prediction?",
-            fontsize=15, fontweight="bold", color=ink, va="bottom")
+    if show_title:
+        ax.text(-0.95, -0.62, "Where does recent form improve the prediction?",
+                fontsize=15, fontweight="bold", color=ink, va="bottom")
     ax.text(-0.95, -0.44,
             f"{LEARNER_LABELS[learner]}: relative MAE reduction from adding last-five-match "
             f"features, test set from {meta['testStart']}. "
