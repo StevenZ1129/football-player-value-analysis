@@ -217,6 +217,7 @@ table.players td.num, table.players th.num { text-align: right; }
 .tooltip .tt-title { color: #52514e; margin-bottom: 4px; }
 .tooltip .tt-row { display: flex; justify-content: space-between; gap: 14px; color: #52514e; font-variant-numeric: tabular-nums; }
 .tooltip .tt-row b { color: #0b0b0b; font-weight: 600; }
+.tooltip .tt-section { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(11, 11, 11, 0.1); color: #0b0b0b; font-weight: 600; font-size: 12px; }
 
 /* Linked player timeline */
 .timeline-card { margin-top: 16px; }

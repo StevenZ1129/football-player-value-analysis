@@ -23,7 +23,9 @@
   const tmeta = meta.timeline;
   const ORIGIN = new Date(`${tmeta.origin}T00:00:00`);
   const TEST_START = new Date(`${meta.testStart}T00:00:00`);
-  const toDate = (day) => new Date(ORIGIN.getTime() + day * 86400000);
+  // Calendar-day offset; a fixed 24 h step would land on the previous day
+  // after a daylight-saving change.
+  const toDate = (day) => d3.timeDay.offset(ORIGIN, day);
   const modelIndex = (name) => 3 + tmeta.predictionModels.indexOf(name);
   const contribIndex = (learner) => {
     const i = (tmeta.contributionModels || []).indexOf(`${learner}_combined`);
@@ -45,6 +47,7 @@
   const state = { playerId: null, learner: meta.learners[0], record: null };
 
   const fmtDate = d3.timeFormat("%-d %b %Y");
+  const fmtShort = d3.timeFormat("%-d %b %y");
   const fmtEuro = (v) => {
     if (v == null) return "–";
     if (v >= 1e6) return `€${d3.format(".3~")(v / 1e6)}m`;
@@ -126,7 +129,7 @@
     ["Recent form", "minutes per appearance"],
     ["Recent-form effect", "on the + recent form prediction"],
     ["Recorded valuation", "market value"],
-    ["Prediction residual", "observed − predicted Δ log value"],
+    ["Prediction residual", "observed − predicted, at interval end"],
   ];
   const panels = PANEL_TITLES.map((titleText, i) => {
     const pg = g.append("g").attr("transform", `translate(0,${panelY[i]})`);
@@ -349,7 +352,7 @@
       .on("pointermove", (event) => {
         if (!targets.length) return;
         const [mx] = d3.pointer(event);
-        const day = Math.round((x.invert(mx) - ORIGIN) / 86400000);
+        const day = d3.timeDay.count(ORIGIN, d3.timeDay.round(x.invert(mx)));
         const snapped = targets[bisect(targets, day)];
         const sx = x(toDate(snapped));
         crosshair.attr("x1", sx).attr("x2", sx).attr("opacity", 0.35);
@@ -378,16 +381,26 @@
       const isUpdate = ctx.vals[valIdx][0] === day;
       add(isUpdate ? "Valuation update" : "Market value", fmtEuro(ctx.vals[valIdx][1]));
     }
-    const made = ctx.iContrib == null ? null : ctx.preds.find((p) => p[0] === day);
-    if (made) {
-      add("Prediction made, + recent form", fmtSigned(made[ctx.iComb]));
-      add("of which recent-form effect", fmtSigned(made[ctx.iContrib]));
+    // A valuation date can close one interval and open the next, so the
+    // residual (interval ending here) and the new forecast (interval starting
+    // here) are listed under separate headings with their own date ranges.
+    const section = (text) => tooltip.append("div").attr("class", "tt-section").text(text);
+    const shortDate = (d) => fmtShort(toDate(d));
+    const closed = ctx.preds.find((p) => p[1] === day);
+    if (closed) {
+      section(`Interval ${shortDate(closed[0])} → ${shortDate(closed[1])} (evaluated)`);
+      add("Predicted Δ, long-term", fmtSigned(closed[ctx.iLong]));
+      add("Predicted Δ, + recent form", fmtSigned(closed[ctx.iComb]));
+      add("Observed Δ log value", fmtSigned(closed[2]));
+      add("Residual, long-term", fmtSigned(closed[2] - closed[ctx.iLong]));
+      add("Residual, + recent form", fmtSigned(closed[2] - closed[ctx.iComb]));
     }
-    const pred = ctx.preds.find((p) => p[1] === day);
-    if (pred) {
-      add("Observed Δ log value", fmtSigned(pred[2]));
-      add("Residual, long-term", fmtSigned(pred[2] - pred[ctx.iLong]));
-      add("Residual, + recent form", fmtSigned(pred[2] - pred[ctx.iComb]));
+    const made = ctx.preds.find((p) => p[0] === day);
+    if (made) {
+      section(`Interval ${shortDate(made[0])} → ${shortDate(made[1])} (forecast made today)`);
+      add("Predicted Δ, long-term", fmtSigned(made[ctx.iLong]));
+      add("Predicted Δ, + recent form", fmtSigned(made[ctx.iComb]));
+      if (ctx.iContrib != null) add("of which recent-form effect", fmtSigned(made[ctx.iContrib]));
     }
     const node = tooltip.node();
     const rect = node.getBoundingClientRect();
