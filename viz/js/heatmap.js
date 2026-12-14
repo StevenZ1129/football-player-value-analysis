@@ -454,7 +454,7 @@
   function renderHistogram(container, players) {
     const width = 380;
     const height = 120;
-    const mg = { top: 6, right: 8, bottom: 22, left: 8 };
+    const mg = { top: 6, right: 18, bottom: 22, left: 18 };
     const values = players.map((p) => p.metricValue);
     const extent = Math.max(0.05, d3.quantile(values.map(Math.abs), 0.98) || 0.05);
     const x = d3.scaleLinear().domain([-extent, extent]).range([mg.left, width - mg.right]).nice();

@@ -424,9 +424,14 @@
     }
   }
 
+  // Optional initial player from the URL, e.g. ?player=937958
+  const urlPlayer = Number(new URLSearchParams(window.location.search).get("player"));
+  const initialPlayer = DATA.players.players[urlPlayer] ? urlPlayer : null;
+
   document.addEventListener("playerselect", (event) => {
     if (event.detail.learner) state.learner = event.detail.learner;
-    loadPlayer(event.detail.playerId);
+    const useUrl = event.detail.initial && initialPlayer != null;
+    loadPlayer(useUrl ? initialPlayer : event.detail.playerId);
     if (!event.detail.initial) {
       document.getElementById("timeline-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
