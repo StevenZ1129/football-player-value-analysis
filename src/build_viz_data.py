@@ -5,8 +5,7 @@ Reads the training outputs in ``output/models`` and writes:
 - ``viz/data/heatmap_data.js``: data for the D3 page (``viz/index.html``),
   written as a script that sets ``window.HEATMAP_DATA`` so the page also works
   when opened directly from disk.
-- ``output/figures/residual_superiority_<learner>.png``: static heatmaps for
-  slides and the report.
+- ``output/figures/residual_superiority_<learner>.png``: static heatmaps.
 
 Cell value: relative MAE gain from adding the recent-five-match block,
 ``sum(|r_long| - |r_combined|) / sum(|r_long|)``. Positive means recent form

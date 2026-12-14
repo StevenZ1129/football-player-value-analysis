@@ -20,9 +20,18 @@ when Transfermarkt will update a player.
 
 All data come from the dcaribou Transfermarkt dataset (CC0 1.0):
 <https://github.com/dcaribou/transfermarkt-datasets>. Three tables are used,
-`player_valuations`, `players`, and `appearances`; see `data/README.md`. The
-scripts download them into `data/raw/` when missing. The dataset is refreshed
-regularly, so row counts can change slightly between downloads.
+and the scripts download them into `data/raw/` when missing:
+
+- [`player_valuations.csv.gz`](https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/player_valuations.csv.gz):
+  historical valuation records and the target.
+- [`players.csv.gz`](https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/players.csv.gz):
+  profile attributes used for age, position, foot, and height.
+- [`appearances.csv.gz`](https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/appearances.csv.gz):
+  match-level minutes, goals, assists, and cards used for cumulative and
+  recent-five-match features.
+
+The dataset is refreshed regularly, so row counts can change slightly between
+downloads.
 
 ## Setup
 
@@ -103,7 +112,7 @@ From `run_extra_analyses.py`:
 - `ridge_recent_contributions.csv.gz` (not committed): per test row, the Ridge
   recent-block contribution (coefficient × standardized value, summed).
 
-Age groups follow the proposal and use completed years: `under_20`,
+Age groups use completed years: `under_20`,
 `20_to_24`, `25_to_29`, `30_plus`.
 
 ## Interactive views (`viz/`)
@@ -133,6 +142,8 @@ python3 -m http.server 8765 --directory viz          # then open http://localhos
   recent-form effect on each prediction (LightGBM SHAP sum or Ridge
   coefficient × value), the recorded market value with its irregular update
   dates, and the long-term vs. combined residuals at each test-period update.
+  Add `?player=<player_id>` to the URL to open a player directly, e.g.
+  `?player=937958`.
 
 The page also opens directly from disk. D3 is loaded from a CDN, so it needs
 an internet connection. Static copies of the heatmap are written to
