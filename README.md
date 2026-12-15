@@ -153,8 +153,15 @@ an internet connection. Static copies of the heatmap are written to
 
 ```bash
 .venv/bin/python src/make_slide_figures.py           # result figures
-.venv/bin/python src/capture_screenshots.py          # page screenshots (server must run)
+.venv/bin/python src/capture_screenshots.py          # page screenshots (headless Chrome, no server)
 ```
+
+`capture_screenshots.py` opens `viz/index.html` from disk and saves the
+heatmap (`10_demo_heatmap_only.png`), its bias view for the long-term and
+combined LightGBM models (`14_demo_bias_heatmap.png`,
+`16_demo_bias_heatmap_combined.png`), the detail panel of the under-20
+attacker cell in the bias view (`17_demo_bias_detail.png`) and the linked
+timeline for Lamine Yamal (`18_demo_timeline_yamal.png`).
 
 ## Limitations
 
